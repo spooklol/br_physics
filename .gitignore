@@ -1,0 +1,4 @@
+build*/
+*.brtrack
+compile_commands.json
+.cache/
