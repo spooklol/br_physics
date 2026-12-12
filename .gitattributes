@@ -1,0 +1,3 @@
+# GitHub language stats: the headers are C, and libs/ is third-party code (stb)
+*.h linguist-language=C
+libs/** linguist-vendored
