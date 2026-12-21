@@ -184,7 +184,8 @@ bool br_data_load_track_file(const char *path, br_track *track, char *error, siz
   }
   const bool ok = br_track_load(track, data, size);
   free(data);
-  if (!ok) set_error(error, error_size, "%s is not a track", path);
+  if (ok) br_track_prepare(track);
+  else set_error(error, error_size, "%s is not a track", path);
   return ok;
 }
 
