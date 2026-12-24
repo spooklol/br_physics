@@ -89,6 +89,51 @@ static void test_bad_tracks(void) {
   CHECK(!br_track_load(&t, data, sizeof(data)));
 }
 
+/* A repeatable stream of inputs, held a few frames each. */
+static br_input next_input(uint32_t *seed, br_input in) {
+  *seed = *seed * 1664525u + 1013904223u;
+  const uint32_t r = *seed >> 8;
+  if (r % 12 == 0) {
+    in.throttle = (r >> 4) % 4 != 0;
+    in.brake = (r >> 6) % 6 == 0;
+    in.ability = (r >> 9) % 2 == 0;
+    in.tilt = (float)((int32_t)((r >> 11) % 201) - 100) / 200.0f;
+  }
+  return in;
+}
+
+/* Every bike, the phase test bike too, stepped the quick way and the long way: the same bytes each frame. */
+static void test_quick_path(void) {
+  const br_seg lines[] = {{{-5.0f, -0.1f}, {6.0f, -0.1f}}, {{6.0f, -0.1f}, {9.0f, 0.9f}}, {{9.0f, 0.9f}, {12.0f, 0.2f}},
+                          {{13.0f, 0.0f}, {22.0f, 0.4f}}, {{22.0f, 0.4f}, {60.0f, -1.0f}}, {{14.0f, 2.2f}, {20.0f, 2.4f}}};
+  uint8_t data[40 + 16 * 6];
+  const size_t size = make_track(data, (br_vec){0.0f, 0.0f}, (br_vec){55.0f, -20.0f}, lines, 6);
+  br_track slow, quick;
+  CHECK(br_track_load(&slow, data, size));
+  CHECK(br_track_load(&quick, data, size));
+  br_track_prepare(&quick);
+  for (int32_t i = 0; i < br_bike_count() + br_custom_count(); ++i) {
+    const int32_t index = i < br_bike_count() ? i : BR_CUSTOM_INDEX + i - br_bike_count();
+    for (uint32_t run = 1; run <= 20; ++run) {
+      uint32_t seed = run * 7919u;
+      br_input in = {.throttle = true};
+      br_bike a, b;
+      br_bike_spawn(&a, &slow, index);
+      br_bike_spawn(&b, &quick, index);
+      bool same = true;
+      for (int f = 0; f < 900 && same && !a.crashed && !a.finished; ++f) {
+        in = next_input(&seed, in);
+        br_frame(&a, &slow, &in);
+        br_frame(&b, &quick, &in);
+        same = memcmp(&a, &b, sizeof(a)) == 0;
+      }
+      CHECK(same);
+    }
+  }
+  br_track_free(&slow);
+  br_track_free(&quick);
+}
+
 static void test_bike_list(const char *dir) {
   char path[1024];
   snprintf(path, sizeof(path), "%s/bikes.txt", dir);
@@ -123,6 +168,7 @@ int main(int argc, char **argv) {
   test_flat_track();
   test_empty_track();
   test_bad_tracks();
+  test_quick_path();
   test_bike_list(argc > 1 ? argv[1] : ".");
   if (failures) {
     fprintf(stderr, "%d check(s) failed\n", failures);
